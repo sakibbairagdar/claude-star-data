@@ -1,0 +1,11 @@
+name: Suggestion or problem
+description: An idea for nogatekeep, something wrong with a listing, or something that doesn't work.
+title: "Suggestion"
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like to tell us?
+      placeholder: The more detail, the better. Add a link if it's about one tool.
+    validations:
+      required: true

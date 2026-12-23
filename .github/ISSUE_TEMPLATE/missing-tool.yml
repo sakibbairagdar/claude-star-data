@@ -1,0 +1,20 @@
+name: Report a missing tool
+description: Saw a Claude skill, MCP server, plugin or tool in a reel that isn't on nogatekeep? Send its GitHub link.
+title: "Missing tool"
+body:
+  - type: markdown
+    attributes:
+      value: It gets checked automatically, usually within the hour. You'll see the answer here.
+  - type: textarea
+    id: link
+    attributes:
+      label: GitHub link of the tool
+      description: Up to 3 links, one on each line.
+      placeholder: https://github.com/owner/project
+    validations:
+      required: true
+  - type: input
+    id: seen
+    attributes:
+      label: Where you saw it
+      placeholder: Instagram reel, TikTok, YouTube video…

@@ -1,0 +1,72 @@
+name: Live counts
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+  issues: write
+  id-token: write
+concurrency:
+  group: data
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the updater
+        run: bash .github/fetch-engine.sh
+      - name: Load the previous data
+        run: |
+          mkdir -p out
+          git fetch --depth 1 origin data && git --work-tree=out checkout FETCH_HEAD -- . && git reset -q || echo "First run"
+      - name: Refresh counts
+        run: python3 "$RUNNER_TEMP/engine/run.py" live
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: See what is being talked about
+        continue-on-error: true
+        run: python3 "$RUNNER_TEMP/engine/run.py" buzz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check new projects and answer reports
+        run: python3 "$RUNNER_TEMP/engine/run.py" review
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Save to the data branch
+        run: |
+          cd out
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add *.json
+          git commit -qm "Live counts"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" data
+
+  # GitHub's own timer is unreliable, so each run starts the next one. The "pause"
+  # environment holds this job for its wait time without using a machine.
+  next:
+    needs: refresh
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: pause
+      deployment: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Look for new projects once a day
+        continue-on-error: true
+        run: |
+          last=$(gh run list --workflow discover.yml --limit 1 --json createdAt --jq '.[0].createdAt // "2020-01-01T00:00:00Z"')
+          if [ $(( $(date +%s) - $(date -d "$last" +%s) )) -gt 82800 ]; then gh workflow run discover.yml --ref main; fi
+      - name: Start the next refresh
+        run: |
+          began=$(gh run view "$GITHUB_RUN_ID" --json startedAt --jq .startedAt)
+          if [ $(( $(date +%s) - $(date -d "$began" +%s) )) -lt 600 ]; then echo "The pause did not apply, so not looping"; exit 1; fi
+          gh workflow run live.yml --ref main
